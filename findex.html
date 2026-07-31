@@ -187,6 +187,8 @@
   .table-res th, .table-res td{padding:8px 6px; text-align:left; border-bottom:1px solid var(--border-glow);}
   .table-res th{color:var(--cyan); font-weight:700; text-transform:uppercase; font-size:9.5px;}
 </style>
+<!-- SUPABASE CLIENT -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
@@ -527,6 +529,13 @@
 <div class="toast" id="toast"></div>
 
 <script>
+/* ==========================================================
+   CONFIGURACIÓN SUPABASE (NUBE REAL)
+   ================================================---------- */
+const SUPABASE_URL = "https://huohxkbekbqzssrevaa.supabase.co";
+const SUPABASE_KEY = "sb_publishable_p3zx35c1_i_kny4UAoPlHQ_yjYii..."; // Usar tu llave completa copiada
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
 const canvas = document.getElementById('cyberCanvas');
 const ctx = canvas.getContext('2d');
 let particles = [];
@@ -580,21 +589,21 @@ function animateCyberBackground() {
 }
 animateCyberBackground();
 
-let CATS = JSON.parse(localStorage.getItem("cats_pro_v32") || JSON.stringify({
+let CATS = JSON.parse(localStorage.getItem("cats_pro_v33") || JSON.stringify({
   Ingreso: ["Sueldo Base"],
   Ahorro: ["Ahorro", "Fondo Libre / Respaldo"],
   Gasto: ["Gastos Fijos Obligatorios", "Estilo de Vida y Salidas", "Gastos Hormiga y Antojitos", "Ocio", "Otro Gasto"]
 }));
 
-let metasEspecificas = JSON.parse(localStorage.getItem("metas_esp_v32") || JSON.stringify({
+let metasEspecificas = JSON.parse(localStorage.getItem("metas_esp_v33") || JSON.stringify({
   "Sueldo Base": 2000,
   "Ahorro": 1250,
   "Fondo Libre / Respaldo": 250
 }));
 
-let configBase = JSON.parse(localStorage.getItem("config_base_v32") || null);
+let configBase = JSON.parse(localStorage.getItem("config_base_v33") || null);
 
-let presupuestos = JSON.parse(localStorage.getItem("presupuestos_v32") || JSON.stringify({
+let presupuestos = JSON.parse(localStorage.getItem("presupuestos_v33") || JSON.stringify({
   "Gastos Fijos Obligatorios": 0,
   "Estilo de Vida y Salidas": 800,
   "Gastos Hormiga y Antojitos": 300,
@@ -602,19 +611,50 @@ let presupuestos = JSON.parse(localStorage.getItem("presupuestos_v32") || JSON.s
   "Otro Gasto": 0
 }));
 
-let metas = JSON.parse(localStorage.getItem("metas_pro_v32") || JSON.stringify([
+let metas = JSON.parse(localStorage.getItem("metas_pro_v33") || JSON.stringify([
   {id: 1, nombre: "Fondo de Emergencia", objetivo: 25000},
   {id: 2, nombre: "KIA K4 Seminuevo", objetivo: 300000}
 ]));
 
-let movimientos = JSON.parse(localStorage.getItem("movs_pro_v32") || "[]");
+let movimientos = JSON.parse(localStorage.getItem("movs_pro_v33") || "[]");
 let tipoActual = "Ingreso";
-let desfaseActivo = JSON.parse(localStorage.getItem("desfase_activo_v32") || "null");
-let presupuestosOriginales = JSON.parse(localStorage.getItem("pres_orig_v32") || "null");
+let desfaseActivo = JSON.parse(localStorage.getItem("desfase_activo_v33") || "null");
+let presupuestosOriginales = JSON.parse(localStorage.getItem("pres_orig_v33") || "null");
 let desfaseTempData = null;
 let pendingMovimiento = null;
 
 const PLAN_START = new Date(2026, 7, 1);
+
+/* SINCRONIZACIÓN AUTOMÁTICA CON SUPABASE */
+async function guardarEnNube() {
+  try {
+    const payload = {
+      CATS, metasEspecificas, configBase, presupuestos, metas, movimientos, desfaseActivo, presupuestosOriginales
+    };
+    await supabaseClient.from('finanzas_data').upsert({ id: 'usuario_principal', data: payload });
+  } catch(e) {
+    console.error("Error sincronizando con la nube", e);
+  }
+}
+
+async function cargarDesdeNube() {
+  try {
+    let { data, error } = await supabaseClient.from('finanzas_data').select('*').eq('id', 'usuario_principal').single();
+    if(data && data.data) {
+      let d = data.data;
+      if(d.CATS) CATS = d.CATS;
+      if(d.metasEspecificas) metasEspecificas = d.metasEspecificas;
+      if(d.configBase) configBase = d.configBase;
+      if(d.presupuestos) presupuestos = d.presupuestos;
+      if(d.metas) metas = d.metas;
+      if(d.movimientos) movimientos = d.movimientos;
+      if(d.desfaseActivo) desfaseActivo = d.desfaseActivo;
+      if(d.presupuestosOriginales) presupuestosOriginales = d.presupuestosOriginales;
+    }
+  } catch(e) {
+    console.log("Usando almacenamiento local inicial.");
+  }
+}
 
 function toggleObsFechaPago(){
   let freq = document.getElementById('obsFrecuencia').value;
@@ -704,7 +744,8 @@ function getActivePeriodMovements() {
   });
 }
 
-window.addEventListener("DOMContentLoaded", () => {
+window.addEventListener("DOMContentLoaded", async () => {
+  await cargarDesdeNube();
   if(!configBase){
     document.getElementById("onboardModal").classList.remove("hidden");
     toggleObsFechaPago();
@@ -714,7 +755,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 });
 
-function completarOnboarding(){
+async function completarOnboarding(){
   const sueldoBase = Number(document.getElementById("obsSueldoFijo").value) || 2000;
   const ahorro = Number(document.getElementById("obsAhorro").value) || 1250;
   const respaldo = Number(document.getElementById("obsRespaldo").value) || 250;
@@ -736,8 +777,6 @@ function completarOnboarding(){
 
   CATS.Ingreso = nuevasIngresos;
   metasEspecificas = nuevasMetasIngresos;
-  localStorage.setItem("cats_pro_v32", JSON.stringify(CATS));
-  localStorage.setItem("metas_esp_v32", JSON.stringify(metasEspecificas));
 
   let nuevasMetasAhorro = [];
   document.querySelectorAll('#obsMetasContainer > div').forEach(div => {
@@ -749,7 +788,6 @@ function completarOnboarding(){
   });
   if(nuevasMetasAhorro.length > 0){
     metas = [...metas, ...nuevasMetasAhorro];
-    localStorage.setItem("metas_pro_v32", JSON.stringify(metas));
   }
 
   const frecuencia = document.getElementById("obsFrecuencia").value;
@@ -759,15 +797,15 @@ function completarOnboarding(){
   const tasaAnual = tieneRend ? (Number(document.getElementById("obsTasaAnual").value) || 15) : 0;
 
   configBase = { fijo: sueldoBase, ahorroMeta: ahorro, respaldo, frecuencia, diaPago, ultimoPago, tieneRend, tasaAnual, ultimaFechaRend: todayISO() };
-  localStorage.setItem("config_base_v32", JSON.stringify(configBase));
-
+  
+  await guardarEnNube();
   document.getElementById("onboardModal").classList.add("hidden");
   initApp();
-  showToast("¡Sistema configurado con éxito! ✓");
+  showToast("¡Sistema configurado en la nube! ✓");
 }
 
-/* RENDIMIENTO DIARIO AUTOMÁTICO REVOLUT (INTERÉS) */
-function aplicarRendimientoDiarioAutomatico(){
+/* RENDIMIENTO DIARIO AUTOMÁTICO REVOLUT */
+async function aplicarRendimientoDiarioAutomatico(){
   if(!configBase || !configBase.tieneRend || !configBase.tasaAnual) return;
   let hoy = todayISO();
   if(configBase.ultimaFechaRend === hoy) return;
@@ -787,12 +825,12 @@ function aplicarRendimientoDiarioAutomatico(){
         meta: 'Sin Asignar',
         fecha: hoy
       });
-      localStorage.setItem("movs_pro_v32", JSON.stringify(movimientos));
+      await guardarEnNube();
     }
   }
 
   configBase.ultimaFechaRend = hoy;
-  localStorage.setItem("config_base_v32", JSON.stringify(configBase));
+  await guardarEnNube();
 }
 
 function initApp(){
@@ -854,12 +892,12 @@ function switchTab(tabId){
   if(tabId === 'desfaseTab') renderDesfaseView();
 }
 
-function actualizarCicloConfig(){
+async function actualizarCicloConfig(){
   if(!configBase) configBase = {};
   configBase.frecuencia = document.getElementById('cfgFrecuencia').value;
   configBase.diaPago = document.getElementById('cfgDiaPago').value;
   configBase.ultimoPago = document.getElementById('cfgUltimoPago').value || todayISO();
-  localStorage.setItem("config_base_v32", JSON.stringify(configBase));
+  await guardarEnNube();
   showToast("Ciclo de pago actualizado ✓");
   initApp();
 }
@@ -895,12 +933,10 @@ function verificarRegularizacion(){
   if(gastoCat <= limiteOriginal){
     if(presupuestosOriginales){
       presupuestos = {...presupuestosOriginales};
-      localStorage.setItem("presupuestos_v32", JSON.stringify(presupuestos));
-      localStorage.removeItem("pres_orig_v32");
       presupuestosOriginales = null;
+      guardarEnNube();
     }
     desfaseActivo = null;
-    localStorage.removeItem("desfase_activo_v32");
     renderNavTabs();
     showToast("¡Estás regularizado! Presupuestos restaurados ✓");
   }
@@ -983,7 +1019,7 @@ function animateTransaction(type) {
   }, 700);
 }
 
-function guardarMovimiento(){
+async function guardarMovimiento(){
   const monto = Number(document.getElementById('fMonto').value);
   const cat = document.getElementById('fCat').value;
   const tipo = tipoActual;
@@ -1073,12 +1109,12 @@ function guardarMovimiento(){
   setTimeout(() => finalizarGuardadoMovimiento(pendingMovimiento), 500);
 }
 
-function finalizarGuardadoMovimiento(mov){
+async function finalizarGuardadoMovimiento(mov){
   movimientos.unshift(mov);
-  localStorage.setItem("movs_pro_v32", JSON.stringify(movimientos));
+  await guardarEnNube();
   renderDashboard();
   renderHistorial();
-  showToast("Guardado ✓");
+  showToast("Guardado en la nube ✓");
   document.getElementById('fMonto').value = '';
   document.getElementById('fDesc').value = '';
   pendingMovimiento = null;
@@ -1091,16 +1127,15 @@ function cancelarMovimientoModal(){
   showToast("Movimiento cancelado.");
 }
 
-function resolverDesfase(accion){
+async function resolverDesfase(accion){
   document.getElementById('modalDesfase').classList.remove('show');
   document.getElementById('plazoContainer').style.display = "none";
   
   if(!pendingMovimiento) return;
 
   animateTransaction(pendingMovimiento.tipo);
-  setTimeout(() => {
+  setTimeout(async () => {
     movimientos.unshift(pendingMovimiento);
-    localStorage.setItem("movs_pro_v32", JSON.stringify(movimientos));
 
     let exceso = desfaseTempData.excesoReal;
     let catAfectada = desfaseTempData.cat;
@@ -1109,7 +1144,6 @@ function resolverDesfase(accion){
 
     if(!presupuestosOriginales){
       presupuestosOriginales = {...presupuestos};
-      localStorage.setItem("pres_orig_v32", JSON.stringify(presupuestosOriginales));
     }
 
     let excesoRestante = exceso;
@@ -1117,7 +1151,6 @@ function resolverDesfase(accion){
 
     if(accion === 'soloRespaldo' && respaldoDisp >= exceso){
       metasEspecificas["Fondo Libre / Respaldo"] -= exceso;
-      localStorage.setItem("metas_esp_v32", JSON.stringify(metasEspecificas));
       
       movimientos.unshift({
         id: Date.now(),
@@ -1128,8 +1161,8 @@ function resolverDesfase(accion){
         meta: 'Sin Asignar',
         fecha: todayISO()
       });
-      localStorage.setItem("movs_pro_v32", JSON.stringify(movimientos));
       
+      await guardarEnNube();
       showToast("Exceso cubierto al 100% con tu Respaldo ✓");
       renderDashboard();
       renderHistorial();
@@ -1141,7 +1174,6 @@ function resolverDesfase(accion){
     if(accion === 'parcialRespaldo' && respaldoDisp > 0){
       let usadoRespaldo = Math.min(respaldoDisp, exceso);
       metasEspecificas["Fondo Libre / Respaldo"] -= usadoRespaldo;
-      localStorage.setItem("metas_esp_v32", JSON.stringify(metasEspecificas));
       
       movimientos.unshift({
         id: Date.now(),
@@ -1152,7 +1184,6 @@ function resolverDesfase(accion){
         meta: 'Sin Asignar',
         fecha: todayISO()
       });
-      localStorage.setItem("movs_pro_v32", JSON.stringify(movimientos));
 
       excesoRestante = Math.max(0, exceso - usadoRespaldo);
       textoDesglose += `Se cubrieron <strong>$${usadoRespaldo.toLocaleString()}</strong> usando tu Fondo de Respaldo.<br>`;
@@ -1166,7 +1197,7 @@ function resolverDesfase(accion){
         let totalDescuentoPorPeriodo = excesoRestante / plazoPeriodos;
         let descuentoPorCatBase = totalDescuentoPorPeriodo / catsAjustables.length;
         
-        textoDesglose += `El restante de <strong>$${excesoRestante.toLocaleString()}</strong> se repartió en <strong>${plazoPeriodos} periodo(s)</strong> sin superar límites:<br>`;
+        textoDesglose += `El restante de <strong>$${excesoRestante.toLocaleString()}</strong> se repartió en <strong>$${plazoPeriodos} periodo(s)</strong> sin superar límites:<br>`;
         
         catsAjustables.forEach(c => {
           let limiteActualCat = presupuestos[c] || 0;
@@ -1178,8 +1209,7 @@ function resolverDesfase(accion){
     }
 
     desfaseActivo = { cat: catAfectada, exceso, plazo: plazoPeriodos, desglose: textoDesglose };
-    localStorage.setItem("desfase_activo_v32", JSON.stringify(desfaseActivo));
-    localStorage.setItem("presupuestos_v32", JSON.stringify(presupuestos));
+    await guardarEnNube();
 
     renderNavTabs();
     renderDashboard();
@@ -1229,9 +1259,9 @@ function renderHistorial(){
   }).join('');
 }
 
-function borrarMov(id){
+async function borrarMov(id){
   movimientos = movimientos.filter(m => m.id !== id);
-  localStorage.setItem("movs_pro_v32", JSON.stringify(movimientos));
+  await guardarEnNube();
   renderDashboard();
   renderHistorial();
 }
@@ -1260,7 +1290,7 @@ function renderPresupuestosUI(){
   }).join('');
 }
 
-function guardarMetasEspecificas(){
+async function guardarMetasEspecificas(){
   let ingCats = CATS.Ingreso || [];
   let ahoCats = CATS.Ahorro || [];
   [...ingCats, ...ahoCats].forEach(cat => {
@@ -1269,11 +1299,11 @@ function guardarMetasEspecificas(){
       metasEspecificas[cat] = Number(val.value) || 0;
     }
   });
-  localStorage.setItem("metas_esp_v32", JSON.stringify(metasEspecificas));
-  showToast("Metas base actualizadas ✓");
+  await guardarEnNube();
+  showToast("Metas base actualizadas en la nube ✓");
 }
 
-function guardarPresupuestos(){
+async function guardarPresupuestos(){
   let todasCats = CATS.Gasto || [];
   todasCats.forEach(cat => {
     let val = document.getElementById(`presupuesto_${cat}`);
@@ -1283,10 +1313,9 @@ function guardarPresupuestos(){
   });
   if(!desfaseActivo){
     presupuestosOriginales = {...presupuestos};
-    localStorage.setItem("pres_orig_v32", JSON.stringify(presupuestosOriginales));
   }
-  localStorage.setItem("presupuestos_v32", JSON.stringify(presupuestos));
-  showToast("Límites guardados ✓");
+  await guardarEnNube();
+  showToast("Límites guardados en la nube ✓");
 }
 
 function renderMetas(){
@@ -1318,21 +1347,21 @@ function renderMetas(){
   }).join('');
 }
 
-function agregarMetaCustom(){
+async function agregarMetaCustom(){
   const nombre = document.getElementById('nuevaMetaNombre').value.trim();
   const objetivo = Number(document.getElementById('nuevaMetaMonto').value);
   if(!nombre || !objetivo){ showToast("Completa los datos"); return; }
   metas.push({ id: Date.now(), nombre, objetivo });
-  localStorage.setItem("metas_pro_v32", JSON.stringify(metas));
+  await guardarEnNube();
   document.getElementById('nuevaMetaNombre').value = '';
   document.getElementById('nuevaMetaMonto').value = '';
   renderMetas();
-  showToast("Meta guardada ✓");
+  showToast("Meta guardada en la nube ✓");
 }
 
-function borrarMeta(id){
+async function borrarMeta(id){
   metas = metas.filter(m => m.id !== id);
-  localStorage.setItem("metas_pro_v32", JSON.stringify(metas));
+  await guardarEnNube();
   renderMetas();
 }
 
@@ -1348,22 +1377,22 @@ function renderCategoriasConfig(){
   `).join('');
 }
 
-function agregarCategoria(){
+async function agregarCategoria(){
   const tipo = document.getElementById('cfgTipo').value;
   const nombre = document.getElementById('nuevaCatNombre').value.trim();
   if(!nombre) { showToast("Escribe un nombre"); return; }
   if(!CATS[tipo]) CATS[tipo] = [];
   CATS[tipo].push(nombre);
-  localStorage.setItem("cats_pro_v32", JSON.stringify(CATS));
+  await guardarEnNube();
   document.getElementById('nuevaCatNombre').value = '';
   renderCategoriasConfig();
   setTipo(tipo);
-  showToast("Categoría agregada ✓");
+  showToast("Categoría agregada en la nube ✓");
 }
 
-function borrarCategoria(tipo, idx){
+async function borrarCategoria(tipo, idx){
   CATS[tipo].splice(idx, 1);
-  localStorage.setItem("cats_pro_v32", JSON.stringify(CATS));
+  await guardarEnNube();
   renderCategoriasConfig();
   showToast("Categoría eliminada");
 }
