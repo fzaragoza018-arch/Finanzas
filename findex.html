@@ -530,11 +530,74 @@
 
 <script>
 /* ==========================================================
-   CONFIGURACIÓN SUPABASE (NUBE REAL)
+   CONFIGURACIÓN SUPABASE
    ================================================---------- */
 const SUPABASE_URL = "https://huohxkbekbqzssrevaa.supabase.co";
-const SUPABASE_KEY = "sb_publishable_p3zx35c1_i_kny4UAoPlHQ_yjYii..."; // Usar tu llave completa copiada
+const SUPABASE_KEY = "sb_publishable_p3zx35c1_i_kny4UAoPlHQ_yjYii..."; 
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let CATS = {
+  Ingreso: ["Sueldo Base"],
+  Ahorro: ["Ahorro", "Fondo Libre / Respaldo"],
+  Gasto: ["Gastos Fijos Obligatorios", "Estilo de Vida y Salidas", "Gastos Hormiga y Antojitos", "Ocio", "Otro Gasto"]
+};
+
+let metasEspecificas = {
+  "Sueldo Base": 2000,
+  "Ahorro": 1250,
+  "Fondo Libre / Respaldo": 250
+};
+
+let configBase = null;
+let presupuestos = {
+  "Gastos Fijos Obligatorios": 0,
+  "Estilo de Vida y Salidas": 800,
+  "Gastos Hormiga y Antojitos": 300,
+  "Ocio": 100,
+  "Otro Gasto": 0
+};
+let metas = [
+  {id: 1, nombre: "Fondo de Emergencia", objetivo: 25000},
+  {id: 2, nombre: "KIA K4 Seminuevo", objetivo: 300000}
+];
+let movimientos = [];
+let tipoActual = "Ingreso";
+let desfaseActivo = null;
+let presupuestosOriginales = null;
+let desfaseTempData = null;
+let pendingMovimiento = null;
+
+const PLAN_START = new Date(2026, 7, 1);
+
+/* NUBE DIRECTA */
+async function guardarEnNube() {
+  try {
+    const payload = { CATS, metasEspecificas, configBase, presupuestos, metas, movimientos, desfaseActivo, presupuestosOriginales };
+    let { error } = await supabaseClient.from('finanzas_data').upsert({ id: 'usuario_principal', data: payload });
+    if(error) console.error("Error Supabase:", error);
+  } catch(e) {
+    console.error("Excepción al guardar:", e);
+  }
+}
+
+async function cargarDesdeNube() {
+  try {
+    let { data, error } = await supabaseClient.from('finanzas_data').select('*').eq('id', 'usuario_principal').maybeSingle();
+    if(data && data.data) {
+      let d = data.data;
+      if(d.CATS) CATS = d.CATS;
+      if(d.metasEspecificas) metasEspecificas = d.metasEspecificas;
+      if(d.configBase) configBase = d.configBase;
+      if(d.presupuestos) presupuestos = d.presupuestos;
+      if(d.metas) metas = d.metas;
+      if(d.movimientos) movimientos = d.movimientos;
+      if(d.desfaseActivo) desfaseActivo = d.desfaseActivo;
+      if(d.presupuestosOriginales) presupuestosOriginales = d.presupuestosOriginales;
+    }
+  } catch(e) {
+    console.error("Error cargando de nube:", e);
+  }
+}
 
 const canvas = document.getElementById('cyberCanvas');
 const ctx = canvas.getContext('2d');
@@ -588,73 +651,6 @@ function animateCyberBackground() {
   requestAnimationFrame(animateCyberBackground);
 }
 animateCyberBackground();
-
-let CATS = JSON.parse(localStorage.getItem("cats_pro_v33") || JSON.stringify({
-  Ingreso: ["Sueldo Base"],
-  Ahorro: ["Ahorro", "Fondo Libre / Respaldo"],
-  Gasto: ["Gastos Fijos Obligatorios", "Estilo de Vida y Salidas", "Gastos Hormiga y Antojitos", "Ocio", "Otro Gasto"]
-}));
-
-let metasEspecificas = JSON.parse(localStorage.getItem("metas_esp_v33") || JSON.stringify({
-  "Sueldo Base": 2000,
-  "Ahorro": 1250,
-  "Fondo Libre / Respaldo": 250
-}));
-
-let configBase = JSON.parse(localStorage.getItem("config_base_v33") || null);
-
-let presupuestos = JSON.parse(localStorage.getItem("presupuestos_v33") || JSON.stringify({
-  "Gastos Fijos Obligatorios": 0,
-  "Estilo de Vida y Salidas": 800,
-  "Gastos Hormiga y Antojitos": 300,
-  "Ocio": 100,
-  "Otro Gasto": 0
-}));
-
-let metas = JSON.parse(localStorage.getItem("metas_pro_v33") || JSON.stringify([
-  {id: 1, nombre: "Fondo de Emergencia", objetivo: 25000},
-  {id: 2, nombre: "KIA K4 Seminuevo", objetivo: 300000}
-]));
-
-let movimientos = JSON.parse(localStorage.getItem("movs_pro_v33") || "[]");
-let tipoActual = "Ingreso";
-let desfaseActivo = JSON.parse(localStorage.getItem("desfase_activo_v33") || "null");
-let presupuestosOriginales = JSON.parse(localStorage.getItem("pres_orig_v33") || "null");
-let desfaseTempData = null;
-let pendingMovimiento = null;
-
-const PLAN_START = new Date(2026, 7, 1);
-
-/* SINCRONIZACIÓN AUTOMÁTICA CON SUPABASE */
-async function guardarEnNube() {
-  try {
-    const payload = {
-      CATS, metasEspecificas, configBase, presupuestos, metas, movimientos, desfaseActivo, presupuestosOriginales
-    };
-    await supabaseClient.from('finanzas_data').upsert({ id: 'usuario_principal', data: payload });
-  } catch(e) {
-    console.error("Error sincronizando con la nube", e);
-  }
-}
-
-async function cargarDesdeNube() {
-  try {
-    let { data, error } = await supabaseClient.from('finanzas_data').select('*').eq('id', 'usuario_principal').single();
-    if(data && data.data) {
-      let d = data.data;
-      if(d.CATS) CATS = d.CATS;
-      if(d.metasEspecificas) metasEspecificas = d.metasEspecificas;
-      if(d.configBase) configBase = d.configBase;
-      if(d.presupuestos) presupuestos = d.presupuestos;
-      if(d.metas) metas = d.metas;
-      if(d.movimientos) movimientos = d.movimientos;
-      if(d.desfaseActivo) desfaseActivo = d.desfaseActivo;
-      if(d.presupuestosOriginales) presupuestosOriginales = d.presupuestosOriginales;
-    }
-  } catch(e) {
-    console.log("Usando almacenamiento local inicial.");
-  }
-}
 
 function toggleObsFechaPago(){
   let freq = document.getElementById('obsFrecuencia').value;
@@ -801,10 +797,9 @@ async function completarOnboarding(){
   await guardarEnNube();
   document.getElementById("onboardModal").classList.add("hidden");
   initApp();
-  showToast("¡Sistema configurado en la nube! ✓");
+  showToast("¡Configuración guardada en la nube! ✓");
 }
 
-/* RENDIMIENTO DIARIO AUTOMÁTICO REVOLUT */
 async function aplicarRendimientoDiarioAutomatico(){
   if(!configBase || !configBase.tieneRend || !configBase.tasaAnual) return;
   let hoy = todayISO();
